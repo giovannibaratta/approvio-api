@@ -28,6 +28,9 @@ jobs:
       - name: Lint
         run: yarn lint
 
+      - name: Lint internal OpenAPI
+        run: yarn lint:api:internal
+
       - name: Build
         run: yarn build
 

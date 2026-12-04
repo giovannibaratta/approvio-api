@@ -1,0 +1,185 @@
+openapi: 3.0.3
+info:
+  title: Approvio Internal API
+  version: 0.1.0
+  contact:
+    name: Approvio
+  description: Internal administration of platform-wide single sign-on providers.
+servers:
+  - url: /internal
+tags:
+  - name: SSO Providers
+    description: Manage platform-wide OpenID Connect providers.
+security: []
+paths:
+  /sso-providers:
+    get:
+      tags: [SSO Providers]
+      operationId: listSsoProviders
+      summary: List SSO providers
+      description: Returns enabled and disabled providers without client secrets.
+      parameters:
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+      responses:
+        "200":
+          description: A page of providers ordered by provider ID.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, page, limit]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/SsoProvider"}
+                  total: {type: integer, minimum: 0}
+                  page: {type: integer, minimum: 1}
+                  limit: {type: integer, minimum: 1, maximum: 100}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+    post:
+      tags: [SSO Providers]
+      operationId: createSsoProvider
+      summary: Create an SSO provider
+      description: Registers a provider for platform-wide sign-in and assigns its provider ID.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SsoProviderCreate"}
+      responses:
+        "201": {$ref: "#/components/responses/ProviderCreated"}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "409": {$ref: "#/components/responses/ProviderConflict"}
+        "422": {$ref: "#/components/responses/DiscoveryFailed"}
+        "503": {$ref: "#/components/responses/RegistryUnavailable"}
+  /sso-providers/{providerId}:
+    parameters:
+      - $ref: "#/components/parameters/ProviderId"
+    patch:
+      tags: [SSO Providers]
+      operationId: updateSsoProvider
+      summary: Update an SSO provider
+      description: Updates the supplied fields. Provider ID and issuer are immutable identity keys. Omit the client secret to retain its current value.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SsoProviderUpdate"}
+      responses:
+        "200": {$ref: "#/components/responses/ProviderUpdated"}
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/DiscoveryFailed"}
+        "503": {$ref: "#/components/responses/RegistryUnavailable"}
+  /sso-providers/{providerId}/enable:
+    parameters:
+      - $ref: "#/components/parameters/ProviderId"
+    post:
+      tags: [SSO Providers]
+      operationId: enableSsoProvider
+      summary: Enable an SSO provider
+      description: Makes a disabled provider available for sign-in after OIDC discovery succeeds. Repeating the request succeeds.
+      responses:
+        "204":
+          description: Provider enabled.
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/DiscoveryFailed"}
+        "503": {$ref: "#/components/responses/RegistryUnavailable"}
+  /sso-providers/{providerId}/disable:
+    parameters:
+      - $ref: "#/components/parameters/ProviderId"
+    post:
+      tags: [SSO Providers]
+      operationId: disableSsoProvider
+      summary: Disable an SSO provider
+      description: Blocks new sign-ins through this provider and retains its identity configuration. Repeating the request succeeds.
+      responses:
+        "204":
+          description: Provider disabled.
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "503": {$ref: "#/components/responses/RegistryUnavailable"}
+        "404": {$ref: "#/components/responses/NotFound"}
+components:
+  parameters:
+    ProviderId:
+      name: providerId
+      in: path
+      required: true
+      schema: {$ref: "#/components/schemas/SsoProviderId"}
+  responses:
+    InvalidRequest:
+      description: Invalid request.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/APIError"}
+    DiscoveryFailed:
+      description: OIDC discovery failed.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/APIError"}
+    RegistryUnavailable:
+      description: The provider registry could not be saved.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/APIError"}
+    NotFound:
+      description: Provider not found.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/APIError"}
+    ProviderConflict:
+      description: The provider ID is already registered.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/APIError"}
+    ProviderCreated:
+      description: Provider created.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/SsoProvider"}
+    ProviderUpdated:
+      description: Provider updated.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/SsoProvider"}
+  schemas:
+    APIError:
+      $ref: ./openapi/shared/schemas.yaml#/APIError
+    SsoProviderId:
+      type: string
+      pattern: "^[a-z0-9][a-z0-9_-]{0,62}$"
+      example: company-okta
+    SsoProviderUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        displayName: {type: string, minLength: 1, maxLength: 255, example: Company SSO}
+        clientId: {type: string, minLength: 1, maxLength: 255}
+        clientSecret: {type: string, minLength: 1, maxLength: 8192, writeOnly: true, format: password}
+    SsoProviderCreate:
+      type: object
+      additionalProperties: false
+      required: [displayName, issuerUrl, redirectUri, clientId, clientSecret]
+      properties:
+        displayName: {type: string, minLength: 1, maxLength: 255, example: Company SSO}
+        issuerUrl: {type: string, format: uri, pattern: "^https://", example: "https://company.okta.com"}
+        redirectUri: {type: string, format: uri, description: HTTPS callback or a local HTTP callback.}
+        clientId: {type: string, minLength: 1, maxLength: 255}
+        clientSecret: {type: string, minLength: 1, maxLength: 8192, writeOnly: true, format: password}
+    SsoProvider:
+      type: object
+      required: [id, displayName, issuerUrl, redirectUri, clientId, enabled]
+      properties:
+        id: {$ref: "#/components/schemas/SsoProviderId"}
+        displayName: {type: string, example: Company SSO}
+        issuerUrl: {type: string, format: uri, example: "https://company.okta.com"}
+        redirectUri: {type: string, format: uri}
+        clientId: {type: string}
+        enabled: {type: boolean}

@@ -2,7 +2,7 @@
   "name": "@approvio/api",
   "author": "Giovanni Baratta",
   "license": "MIT",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": false,
   "type": "module",
   "main": "./dist/src/index.cjs",
@@ -18,6 +18,11 @@
       "types": "./dist/mocks/index.d.mts",
       "import": "./dist/mocks/index.mjs",
       "require": "./dist/mocks/index.cjs"
+    },
+    "./internal": {
+      "types": "./dist/src/internal.d.mts",
+      "import": "./dist/src/internal.mjs",
+      "require": "./dist/src/internal.cjs"
     }
   },
   "files": [
@@ -31,19 +36,21 @@
     "node": ">=22"
   },
   "scripts": {
-    "clean": "rm -rf dist generated/openapi/model generated/openapi/.openapi-generator generated/openapi.yaml",
+    "clean": "rm -rf dist generated/openapi/model generated/openapi/.openapi-generator generated/openapi.yaml generated/openapi-internal generated/openapi-internal.yaml",
     "bundle": "yarn redocly bundle openapi.yaml -o generated/openapi.yaml",
-    "generate:api": "yarn clean && yarn bundle && openapi-generator-cli generate --openapitools openapitools.json",
+    "generate:api": "yarn clean && yarn bundle && yarn bundle:internal && openapi-generator-cli generate --openapitools openapitools.json",
     "lint": "yarn lint:code && yarn lint:api",
     "lint:code": "yarn eslint --cache --fix .",
     "lint:api": "yarn bundle && spectral lint generated/openapi.yaml --ruleset .spectral.yaml",
-    "build": "yarn generate:api && tsdown src/index.ts mocks/index.ts --format esm,cjs --dts",
+    "build": "yarn generate:api && tsdown src/index.ts src/internal.ts mocks/index.ts --format esm,cjs --dts",
     "generate:docs": "yarn bundle && redocly build-docs generated/openapi.yaml --output ./dist/index.html",
     "serve:docs": "npx serve -l 10081 ./dist",
     "prepublishOnly": "yarn build",
     "format:prettier": "yarn prettier --config .prettierrc . --write",
     "test": "yarn jest --maxWorkers=50%",
-    "test:all": "yarn jest --maxWorkers=50% app/**/*.test.ts"
+    "test:all": "yarn jest --maxWorkers=50% app/**/*.test.ts",
+    "bundle:internal": "yarn redocly bundle openapi-internal.yaml -o generated/openapi-internal.yaml",
+    "lint:api:internal": "yarn bundle:internal && spectral lint generated/openapi-internal.yaml --ruleset .spectral.yaml"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
