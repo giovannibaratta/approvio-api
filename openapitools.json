@@ -16,6 +16,19 @@
           "fileNaming": "kebab-case",
           "supportsES6": true
         }
+      },
+      "internal": {
+        "generatorName": "typescript-nestjs",
+        "output": "#{cwd}/generated/openapi-internal",
+        "glob": "generated/openapi-internal.yaml",
+        "additionalProperties": {
+          "withInterfaces": true,
+          "withSeparateModelsAndApi": true,
+          "modelPropertyNaming": "camelCase",
+          "strict": true,
+          "fileNaming": "kebab-case",
+          "supportsES6": true
+        }
       }
     }
   }
