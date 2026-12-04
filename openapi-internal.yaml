@@ -1,17 +1,70 @@
 openapi: 3.0.3
 info:
   title: Approvio Internal API
-  version: 0.1.0
+  version: 0.2.0
   contact:
     name: Approvio
-  description: Internal administration of platform-wide single sign-on providers.
+  description: Internal platform administration and operator bootstrapping.
 servers:
   - url: /internal
 tags:
+  - name: Operator Bootstrap
+    description: Initialize platform operator authentication and authorization.
   - name: SSO Providers
     description: Manage platform-wide OpenID Connect providers.
 security: []
 paths:
+  /bootstrap/status:
+    get:
+      tags: [Operator Bootstrap]
+      operationId: getOperatorBootstrapStatus
+      summary: Get the operator bootstrap status
+      description: Returns whether the installation has committed its initial operator configuration.
+      security: []
+      responses:
+        "200":
+          description: The committed bootstrap status of the installation.
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/OperatorBootstrapStatus"}
+        "503": {$ref: "#/components/responses/BootstrapUnavailable"}
+  /bootstrap:
+    post:
+      tags: [Operator Bootstrap]
+      operationId: bootstrapOperators
+      summary: Initialize operator authentication
+      description: Creates the initial operator OIDC configuration and maps the supplied groups to the built-in superadmin role.
+      security:
+        - BootstrapBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/OperatorBootstrapRequest"}
+      responses:
+        "204":
+          description: Operator bootstrap committed.
+        "400": {$ref: "#/components/responses/InvalidRequest"}
+        "401":
+          description: A valid bootstrap credential is required.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/APIError"}
+        "404":
+          description: Bootstrap is disabled because no valid secret is configured.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/APIError"}
+        "409":
+          description: Operator bootstrap has already completed.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/APIError"}
+        "422": {$ref: "#/components/responses/DiscoveryFailed"}
+        "503": {$ref: "#/components/responses/BootstrapUnavailable"}
   /sso-providers:
     get:
       tags: [SSO Providers]
@@ -106,6 +159,11 @@ paths:
         "503": {$ref: "#/components/responses/RegistryUnavailable"}
         "404": {$ref: "#/components/responses/NotFound"}
 components:
+  securitySchemes:
+    BootstrapBearer:
+      type: http
+      scheme: bearer
+      description: A deployment-provided bootstrap secret valid only for initialization before bootstrap commits.
   parameters:
     ProviderId:
       name: providerId
@@ -113,6 +171,11 @@ components:
       required: true
       schema: {$ref: "#/components/schemas/SsoProviderId"}
   responses:
+    BootstrapUnavailable:
+      description: Operator bootstrap storage or encryption is unavailable.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/APIError"}
     InvalidRequest:
       description: Invalid request.
       content:
@@ -149,6 +212,48 @@ components:
         application/json:
           schema: {$ref: "#/components/schemas/SsoProvider"}
   schemas:
+    OperatorBootstrapStatus:
+      type: object
+      additionalProperties: false
+      required: [bootstrapped]
+      properties:
+        bootstrapped: {type: boolean}
+    OperatorBootstrapRequest:
+      type: object
+      additionalProperties: false
+      required: [auth]
+      properties:
+        auth: {$ref: "#/components/schemas/OperatorBootstrapAuth"}
+    OperatorBootstrapAuth:
+      oneOf:
+        - $ref: "#/components/schemas/OperatorBootstrapExternalSSO"
+      discriminator:
+        propertyName: type
+        mapping:
+          externalSSO: "#/components/schemas/OperatorBootstrapExternalSSO"
+    OperatorBootstrapExternalSSO:
+      type: object
+      additionalProperties: false
+      required: [type, oidcProvider, superadminGroups]
+      properties:
+        type: {type: string, enum: [externalSSO]}
+        oidcProvider: {$ref: "#/components/schemas/OperatorOidcConfiguration"}
+        superadminGroups:
+          type: array
+          description: Unique, exact group identifiers that grant the built-in superadmin role.
+          minItems: 1
+          maxItems: 5
+          items: {type: string, minLength: 1, maxLength: 255}
+    OperatorOidcConfiguration:
+      type: object
+      additionalProperties: false
+      required: [issuerUrl, redirectUri, clientId, clientSecret]
+      properties:
+        issuerUrl: {type: string, format: uri, pattern: "^https://", maxLength: 2048}
+        redirectUri: {type: string, format: uri, pattern: "^https://", maxLength: 2048}
+        clientId: {type: string, minLength: 1, maxLength: 255}
+        clientSecret: {type: string, minLength: 1, maxLength: 8192, format: password, writeOnly: true}
+        groupsClaim: {type: string, minLength: 1, maxLength: 255, default: groups}
     APIError:
       $ref: ./openapi/shared/schemas.yaml#/APIError
     SsoProviderId:
